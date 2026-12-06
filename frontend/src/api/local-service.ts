@@ -2,6 +2,39 @@ import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import {
+  buildPackExport,
+  cancelPack,
+  commHistory,
+  correctCallsign,
+  createPack,
+  importPackContent,
+  listClaims,
+  listEvents,
+  listPacks,
+  listReceipts,
+  listRecalls,
+  listRevisions,
+  listTodos,
+  markPackShared,
+  pendingContacts,
+  recallReceipt,
+  resendPack,
+  resetCommShare,
+  signReceipt,
+  type CommEvent,
+  type CommHistory,
+  type CommRevision,
+  type CommTodo,
+  type CorrectionResult,
+  type ImportResult,
+  type PackResult,
+  type RecallResult,
+  type Receipt,
+  type SharePack,
+  type SignResult,
+  type SignSummary,
+} from '@/domain/comm-share'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -81,6 +114,8 @@ export function runAction(key: string, id: number, action: string): ActionResult
 
 export function resetModule(key: string): PageResult {
   resetRows(key)
+  // 通讯的联络分享包、接收件与待办单独存放，复位通讯记录时一并清掉。
+  if (key === 'comm') resetCommShare()
   return listEntries(key)
 }
 
@@ -134,4 +169,57 @@ export function loadOverview(): OverviewResult {
     { label: '异常量', value: modules.reduce((sum, item) => sum + item.abnormal, 0) },
   ]
   return { cards, modules }
+}
+
+// ===== 联络分享包（通讯记录 ↔ 收队总结 ↔ 手机端文件入口） =====
+
+export const commPack = {
+  create: (mission: string, selectedCommIds: string[] = []): PackResult => createPack(mission, selectedCommIds),
+  export: (packId: string) => buildPackExport(packId),
+  share: (packId: string): PackResult => markPackShared(packId),
+  cancel: (packId: string): PackResult => cancelPack(packId),
+  resend: (packId: string, selectedCommIds: string[] = []): PackResult => resendPack(packId, selectedCommIds),
+  import: (content: string): ImportResult => importPackContent(content),
+}
+
+export const commReceipt = {
+  sign: (receiptId: string, summary: SignSummary): SignResult => signReceipt(receiptId, summary),
+  recall: (receiptId: string): RecallResult => recallReceipt(receiptId),
+}
+
+export const commCallsign = {
+  correct: (
+    commId: string,
+    nextCallsign: string,
+    nextConversation?: string,
+    nextConversationId?: string,
+  ): CorrectionResult => correctCallsign(commId, nextCallsign, nextConversation, nextConversationId),
+}
+
+export function commAudit(commId: string): CommHistory | null {
+  return commHistory(commId)
+}
+
+export function commPackCandidates(mission: string, selected: string[] = []): EntryRow[] {
+  return pendingContacts(mission, selected)
+}
+
+export function commShareBoard(): {
+  packs: SharePack[]
+  receipts: Receipt[]
+  claims: ReturnType<typeof listClaims>
+  recalls: ReturnType<typeof listRecalls>
+  todos: CommTodo[]
+  events: CommEvent[]
+  revisions: CommRevision[]
+} {
+  return {
+    packs: listPacks(),
+    receipts: listReceipts(),
+    claims: listClaims(),
+    recalls: listRecalls(),
+    todos: listTodos(),
+    events: listEvents(),
+    revisions: listRevisions(),
+  }
 }
